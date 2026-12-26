@@ -1,15 +1,11 @@
-The first public release of Icebound, a live snow wallpaper for Windows with ice under your desktop icons.
+**Much lighter:** the wallpaper now uses under 10 MB of RAM instead of about 90 MB, in one process instead of seven. It draws directly with Direct3D, and the browser part runs only while the settings window is open. The look is the same.
 
-**To install:** download `IceboundSetup.exe` below and double-click it. It needs no administrator password.
+**Also fixed**
+- The snow no longer turns jerky after the PC has been on for days.
+- The wallpaper no longer depends on the browser part, so a crash there cannot stop it.
+
+**To install or update:** download `IceboundSetup.exe` below and double-click it. Your settings are kept, and no administrator password is needed.
 
 The app is not code-signed, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
-**What it does**
-- Ice freezes under your icons, follows them when you move them, and melts where they used to be
-- Falling snow with wind, flake size, speed and a blizzard mode
-- Your own text, carved in the snow or made of ice, with an optional clock, date and countdown
-- White, Glacier, Dusk and Night looks, or Auto, which follows the time of day
-- Your mouse leaves a trail in the snow
-- Rests when windows cover the desktop
-
-**Needs** 64-bit Windows and Microsoft's WebView2 Runtime, which Windows 11 already includes.
+**Needs** 64-bit Windows. The settings window also needs Microsoft's WebView2 Runtime, which Windows 11 already includes.

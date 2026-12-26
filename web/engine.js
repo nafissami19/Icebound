@@ -241,7 +241,7 @@ export class Engine {
     const x = c.getContext('2d');
     x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
     const font = (z) => `${s.bold ? 700 : 400} ${z}px "${s.font.replace(/["\\]/g, '')}", "Segoe UI", sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     // Shrink long text so it always fits on the screen.
     let size = s.textSize, widest = 0;
     for (const [t, r] of lines) { x.font = font(size * r * k); widest = Math.max(widest, x.measureText(t).width / k); }
@@ -259,7 +259,7 @@ export class Engine {
       for (const [t, r] of lines) {
         const lh = r * size * lead;
         x.font = font(size * r * k);
-        x.fillText(t, cx * k, (y + lh / 2) * k);
+        x.fillText(t, cx * k, (y + lh / 2 + 0.28 * size * r) * k); // same position as in Renderer.cs
         y += lh;
       }
     }
@@ -358,6 +358,7 @@ export class Engine {
   render(dt) {
     const gl = this.gl, s = this.settings;
     this.time += dt;
+    const loopTime = this.time % (512 * Math.PI); // see step256 in shaders.js
     this.frames = (this.frames || 0) + 1;
     const now = new Date();
     if (now.getMinutes() !== this.minute) {
@@ -383,12 +384,12 @@ export class Engine {
     // Copy the finished picture as it is...
     const cw = this.canvas.width, ch = this.canvas.height, k = this.scale;
     if (th.aurora > 0.001) {
-      this.pass(this.prog.aurora, this.rt.aurora, { uTime: this.time });
+      this.pass(this.prog.aurora, this.rt.aurora, { uTime: loopTime });
       this.pass(this.prog.comp, null, { uScene: this.rt.scene, uAurora: this.rt.aurora, uAmount: th.aurora });
     } else this.pass(this.prog.copy, null, { uScene: this.rt.scene });
     // ...then add the moving light on the ice, only where there is ice, and the sparkles.
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    this.use(this.prog.shine, { uScene: this.rt.scene, uTime: this.time });
+    this.use(this.prog.shine, { uScene: this.rt.scene, uTime: loopTime });
     gl.enable(gl.SCISSOR_TEST);
     for (const [x0, y0, x1, y1] of this.iceRects()) {
       const left = Math.round(x0 * k), bottom = Math.round(ch - y1 * k);
@@ -396,7 +397,7 @@ export class Engine {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.disable(gl.SCISSOR_TEST);
-    this.use(this.prog.spark, { uScene: this.rt.scene, uTime: this.time, uScale: k, uGlint: th.glint });
+    this.use(this.prog.spark, { uScene: this.rt.scene, uTime: loopTime, uScale: k, uGlint: th.glint });
     gl.drawArrays(gl.POINTS, 0, Math.round(this.w * this.h / 8250));
 
     if (s.snow || s.blizzard) {
@@ -409,7 +410,7 @@ export class Engine {
       const count = Math.round(amount * amount * 4200 * (this.w * this.h) / (3440 * 1440)) + (amount > 0 ? 30 : 0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.use(this.prog.flake, {
-        uDrift: this.drift, uTime: this.time, uSize: s.snowSize, uScale: this.scale,
+        uDrift: [this.drift[0] % ((this.w + 160) * 256), this.drift[1] % ((this.h + 160) * 256)], uTime: loopTime, uSize: s.snowSize, uScale: this.scale,
         uKind: { mixed: 0, soft: 1, crystal: 2 }[s.flakes] ?? 0, uCur: [this.cursor.x, this.cursor.y, this.cursor.power],
         uFlake: th.flake, uHalo: th.halo, uHaloAmt: th.haloAmt,
       });

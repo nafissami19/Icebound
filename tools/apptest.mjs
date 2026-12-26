@@ -1,10 +1,12 @@
-// Drives the real app through its own settings window. Start Icebound first with
+// Drives the real app through its own settings window. Start "Icebound.exe --test" first with
 // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 and the settings window open.
+// With --test the app writes what the wallpaper is really doing to status.json twice a second.
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const file = join(process.env.LOCALAPPDATA, 'Icebound', 'settings.json');
+const status = () => { for (let i = 0; ; i++) { try { return JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, 'Icebound', 'status.json'), 'utf8')); } catch (e) { if (i > 50) throw e; } } };
 const saved = () => JSON.parse(readFileSync(file, 'utf8'));
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
@@ -22,7 +24,8 @@ async function attach(name) {
     return r.result.value;
   };
 }
-const ui = await attach('settings.html'), wall = await attach('wallpaper.html');
+const ui = await attach('settings.html');
+if (pages.some((p) => p.url.endsWith('wallpaper.html'))) { console.log('FAIL the wallpaper still uses the browser'); process.exit(1); }
 let bad = 0;
 const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', name, extra); };
 const type = (k, v) => ui(`(()=>{const e=document.querySelector('[data-k=${k}]');${typeof v === 'boolean' ? `if(e.checked!==${v})e.click()` : `e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))`}})()`);
@@ -30,8 +33,8 @@ const type = (k, v) => ui(`(()=>{const e=document.querySelector('[data-k=${k}]')
 await type('text', 'Hello "winter" ❄'); await type('textSize', '240'); await type('clock', true);
 await ui(`document.querySelector('.seg[data-k=textStyle] [data-v=ice]').click()`);
 await ui(`document.querySelector('#themes [data-v=night]').click()`);
-await wait(700);
-let s = await wall('JSON.stringify(engine.settings)').then(JSON.parse);
+await wait(1300);
+let s = status().settings;
 check('text, style, size and theme reach the desktop', s.text === 'Hello "winter" ❄' && s.textStyle === 'ice' && s.textSize === 240 && s.theme === 'night' && s.clock === true);
 check('settings are saved to disk', saved().text === 'Hello "winter" ❄' && saved().theme === 'night');
 
@@ -40,22 +43,22 @@ await ui(`(()=>{const h=document.querySelector('#handle'),r=h.getBoundingClientR
 await wait(500);
 check('dragging moves the text', saved().textX > 0.55 && saved().textY > 0.5, `x ${saved().textX.toFixed(2)} y ${saved().textY.toFixed(2)}`);
 
-const first = await wall('[Math.min(...engine.icons.map(i=>i.x)), Math.min(...engine.icons.map(i=>i.y)), engine.icons[0].w, engine.icons[0].h]');
+const first = (({ icons: i }) => [Math.min(...i.map((a) => a.X)), Math.min(...i.map((a) => a.Y)), i[0].W, i[0].H])(status());
 check('ice lines up with the icon grid', first[0] === 0 && first[1] === 0 && first[2] === 76 && first[3] === 98, first.join(','));
 
 const day = new Date(Date.now() + 3 * 864e5), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-await type('countdown', true); await type('countdownDate', iso); await type('countdownName', 'Test Day'); await wait(500);
-check('countdown line shows on the desktop', await wall(`engine.textLines().some(l => l[0] === '3 days until Test Day')`));
+await type('countdown', true); await type('countdownDate', iso); await type('countdownName', 'Test Day'); await wait(1300);
+check('countdown line shows on the desktop', status().text.split('\n').includes('3 days until Test Day'));
 
-await ui(`document.querySelector('#presets [data-i="1"]').click()`); await wait(500);
-s = await wall('JSON.stringify(engine.settings)').then(JSON.parse);
+await ui(`document.querySelector('#presets [data-i="1"]').click()`); await wait(1300);
+s = status().settings;
 const storm = s.blizzard === true && s.theme === 'glacier' && s.text === 'Hello "winter" ❄';
-await ui(`document.querySelector('#reset').click()`); await wait(500);
-s = await wall('JSON.stringify(engine.settings)').then(JSON.parse);
+await ui(`document.querySelector('#reset').click()`); await wait(1300);
+s = status().settings;
 check('a quick look applies, keeps the text, and can be undone', storm && s.blizzard === false && s.theme === 'night');
 
-await ui(`document.querySelector('.seg[data-k=iceFor] [data-v=folders]').click()`); await wait(500);
-const [all, folders, slabs] = await wall('[engine.icons.length, engine.icons.filter(i=>i.folder).length, engine.slabs.size]');
+await ui(`document.querySelector('.seg[data-k=iceFor] [data-v=folders]').click()`); await wait(1300);
+const [all, folders, slabs] = (({ icons, ice }) => [icons.length, icons.filter((i) => i.Folder).length, ice])(status());
 check('"Folders only" keeps ice under folders', slabs === folders && folders < all, `${slabs} of ${all}`);
 
 const was = startup();
@@ -66,13 +69,13 @@ const back = startup();
 if (was) execFileSync('reg', ['add', RUN, '/v', 'Icebound', '/t', 'REG_SZ', '/d', was, '/f'], { stdio: 'ignore' });
 check('"Start with Windows" switches both ways', !!flipped === !was && !!back === !!was && startup() === was, `now ${was ? 'on' : 'off'}, as before`);
 
-const rate = async (ms) => { const a = await wall('engine.frames'); await wait(ms); return ((await wall('engine.frames')) - a) / ms * 1000; };
+const rate = async (ms) => { const a = status().frames, t = Date.now(); await wait(ms); return (status().frames - a) / (Date.now() - t) * 1000; };
 await type('pauseCovered', false); await wait(900);
 check('animation runs', (await rate(2000)) > 20, `${Math.round(await rate(2000))} fps`);
 // A plain window placed under all other windows, so it covers the desktop without getting in the way.
 const cover = spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms;$f=New-Object Windows.Forms.Form;$f.FormBorderStyle='None';$f.ShowInTaskbar=$false;$f.StartPosition='Manual';$f.Bounds=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$f.Add_Shown({$f.SendToBack()});$t=New-Object Windows.Forms.Timer;$t.Interval=5000;$t.Add_Tick({$f.Close()});$t.Start();[void]$f.ShowDialog()`]);
 await type('pauseCovered', true); await wait(3000);
-check('rests while covered', (await rate(1000)) === 0 && await wall('engine.paused'));
+check('rests while covered', (await rate(1000)) === 0 && status().paused);
 await new Promise((ok) => cover.on('exit', ok)); await type('pauseCovered', false); await wait(1200);
 check('wakes up again', (await rate(1000)) > 20);
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

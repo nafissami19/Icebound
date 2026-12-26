@@ -34,6 +34,29 @@ namespace Icebound
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT v, int size);
 
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr dc, int i);
+        [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
+
+        /// <summary>How many times a second the main screen refreshes.</summary>
+        public static int RefreshRate()
+        {
+            IntPtr dc = GetDC(IntPtr.Zero);
+            int hz = GetDeviceCaps(dc, 116);
+            ReleaseDC(IntPtr.Zero, dc);
+            return hz < 20 ? 60 : hz;
+        }
+
+        /// <summary>Cleans up and hands memory that was only needed for starting back to Windows.</summary>
+        public static void TrimMemory()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            SetProcessWorkingSetSize(new IntPtr(-1), new IntPtr(-1), new IntPtr(-1));
+        }
+
         const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
         const uint NOSIZE = 1, NOMOVE = 2, NOACTIVATE = 0x10;
 

@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Icebound")]
 [assembly: System.Reflection.AssemblyProduct("Icebound")]
-[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 namespace Icebound
 {
@@ -41,7 +41,7 @@ namespace Icebound
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.ThreadException += (s, e) => Log("Error: " + e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("Fatal: " + e.ExceptionObject);
-                using (var app = new App(args.Contains("--quiet"), show, exit)) Application.Run(app);
+                using (var app = new App(args, show, exit)) Application.Run(app);
                 GC.KeepAlive(mutex);
                 return 0;
             }
@@ -77,13 +77,17 @@ namespace Icebound
         Dictionary<string, object> settings = new Dictionary<string, object>();
         WallpaperForm wallpaper;
         SettingsForm settingsForm;
-        string iconsJson = "[]";
+        List<Cell> icons = new List<Cell>();
+        bool useBrowser;         // true when Direct3D does not work here: draw the wallpaper in a browser view instead
+        readonly bool testing;   // writes status.json for tools\apptest.mjs
         bool userPaused, locked, covered, sentPause, cursorOn;
         Point lastCursor;
         int ticks;
 
-        public App(bool quiet, EventWaitHandle show, EventWaitHandle exit)
+        public App(string[] args, EventWaitHandle show, EventWaitHandle exit)
         {
+            useBrowser = args.Contains("--browser");
+            testing = args.Contains("--test");
             icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             LoadSettings();
             try { RepairStartup(); } catch (Exception e) { Program.Log("Startup entry: " + e.Message); }
@@ -112,7 +116,7 @@ namespace Icebound
             iconThread = new Thread(WatchIcons) { IsBackground = true, Name = "Icon watcher" };
             iconThread.SetApartmentState(ApartmentState.STA);
             iconThread.Start();
-            if (!quiet) ShowSettings();
+            if (!args.Contains("--quiet")) ShowSettings();
         }
 
         void Post(Action a) { if (!closing && hub.IsHandleCreated) hub.BeginInvoke(a); }
@@ -178,7 +182,18 @@ namespace Icebound
             wallpaper = new WallpaperForm(this);
             sentPause = false;
             if (!wallpaper.Attach()) { Program.Log("Desktop not ready, trying again"); rebuild.Start(); return; }
-            wallpaper.Load_("wallpaper.html");
+            if (useBrowser) { wallpaper.Load_("wallpaper.html"); return; }
+            var form = wallpaper;
+            form.Draw(error => Post(() =>
+            {
+                Program.Log("Direct drawing failed, using the browser instead: " + error.Message);
+                useBrowser = true;
+                if (form == wallpaper) CreateWallpaper();
+            }));
+            wallpaper.SetSettings(settings);
+            wallpaper.SetIcons(icons);
+            UpdatePause();
+            Program.Log("Wallpaper ready");
         }
 
         /// <summary>The shared browser process is gone, so nothing can be drawn. Start again with a new one.</summary>
@@ -188,7 +203,7 @@ namespace Icebound
             {
                 environment = null;
                 if (settingsForm != null) settingsForm.Close();
-                rebuild.Stop(); rebuild.Start();
+                if (useBrowser) { rebuild.Stop(); rebuild.Start(); }
             });
         }
 
@@ -197,7 +212,13 @@ namespace Icebound
             if (settingsForm == null || settingsForm.IsDisposed)
             {
                 settingsForm = new SettingsForm(this) { Icon = icon };
-                settingsForm.FormClosed += (s, e) => { settingsForm.Dispose(); settingsForm = null; };
+                settingsForm.FormClosed += (s, e) => { settingsForm.Dispose(); settingsForm = null;
+                    // The browser is only needed for this window. Without any view it closes by itself.
+                    if (!useBrowser) environment = null;
+                    var later = new System.Windows.Forms.Timer { Interval = 2500 };
+                    later.Tick += (t, u) => { later.Dispose(); if (settingsForm == null) Native.TrimMemory(); };
+                    later.Start();
+                };
                 settingsForm.Show();
                 settingsForm.Load_("settings.html");
             }
@@ -215,8 +236,8 @@ namespace Icebound
                 case "ready":
                     if (from == wallpaper)
                     {
-                        from.Send("{\"type\":\"settings\",\"settings\":" + json.Serialize(settings) + "}");
-                        from.Send("{\"type\":\"icons\",\"icons\":" + iconsJson + "}");
+                        wallpaper.SetSettings(settings);
+                        wallpaper.SetIcons(icons);
                         sentPause = false; UpdatePause();
                         Program.Log("Wallpaper ready");
                     }
@@ -226,14 +247,14 @@ namespace Icebound
                         string[] fonts;
                         using (var f = new InstalledFontCollection()) fonts = f.Families.Select(x => x.Name).ToArray();
                         from.Send(json.Serialize(new { type = "init", settings, width = b.Width, height = b.Height, startup = StartsWithWindows, fonts }));
-                        from.Send("{\"type\":\"icons\",\"icons\":" + iconsJson + "}");
+                        from.SendIcons(icons);
                     }
                     break;
                 case "save":
                     var next = m["settings"] as Dictionary<string, object>;
                     if (next == null) break;
                     settings = next;
-                    if (wallpaper != null) wallpaper.Send("{\"type\":\"settings\",\"settings\":" + json.Serialize(settings) + "}");
+                    if (wallpaper != null) wallpaper.SetSettings(settings);
                     try { SaveSettings(); } catch (Exception e) { Program.Log("Settings could not be saved: " + e.Message); }
                     break;
                 case "startup":
@@ -241,7 +262,7 @@ namespace Icebound
                     from.Send("{\"type\":\"startup\",\"value\":" + (StartsWithWindows ? "true" : "false") + "}");
                     break;
                 case "stats":
-                    if (from == wallpaper) wallpaper.Frames = Convert.ToInt32(m["frames"]);
+                    if (from == wallpaper) wallpaper.BrowserFrames = Convert.ToInt32(m["frames"]);
                     break;
                 case "error": Program.Log("Page error: " + m["message"]); break;
             }
@@ -257,6 +278,7 @@ namespace Icebound
                 if (lost || !Native.IsWindow(wallpaper.Handle)) { if (!rebuild.Enabled && !closing) { Program.Log("Wallpaper window lost, rebuilding"); rebuild.Start(); } return; }
                 covered = Setting("pauseCovered", true) && Native.DesktopCovered(Screen.PrimaryScreen.WorkingArea);
                 UpdatePause();
+                if (testing) WriteStatus();
             }
             if (lost || sentPause) return;
             Point p = Cursor.Position;
@@ -266,14 +288,25 @@ namespace Icebound
             bool on = b.Contains(p) && Native.IsDesktopAt(p);
             if (!on && !cursorOn) return;
             cursorOn = on;
-            wallpaper.Send("{\"type\":\"cursor\",\"x\":" + (p.X - b.X) + ",\"y\":" + (p.Y - b.Y) + ",\"on\":" + (on ? "true" : "false") + "}");
+            wallpaper.SetCursor(p.X - b.X, p.Y - b.Y, on);
+        }
+
+        void WriteStatus()
+        {
+            var r = wallpaper.Renderer;
+            if (r == null) return;
+            try
+            {
+                File.WriteAllText(Path.Combine(Program.Data, "status.json"), json.Serialize(new { frames = r.Frames, paused = r.IsPaused, ice = r.IceCount, text = r.TextNow, icons, settings = new Settings(settings).All }));
+            }
+            catch (IOException) { }
         }
 
         void UpdatePause()
         {
             bool pause = userPaused || locked || covered;
             if (pause == sentPause || wallpaper == null) return;
-            if (wallpaper.Send("{\"type\":\"pause\",\"value\":" + (pause ? "true" : "false") + "}")) sentPause = pause;
+            if (wallpaper.SetPaused(pause)) sentPause = pause;
         }
 
         void OnDisplayChanged(object s, EventArgs e) { Post(() => { rebuild.Stop(); rebuild.Start(); }); }
@@ -287,13 +320,13 @@ namespace Icebound
         void WatchIcons()
         {
             var desktop = new DesktopIcons();
-            string last = null;
+            List<Cell> last = null;
             int failures = 0;
             while (!closing)
             {
                 try
                 {
-                    var sb = new StringBuilder("[");
+                    var now = new List<Cell>();
                     if (Native.IconsVisible())
                     {
                         var snap = desktop.Read();
@@ -304,25 +337,21 @@ namespace Icebound
                             // The shell reports where the picture starts; the ice covers the whole grid cell.
                             int x = i.X - (snap.SpacingX - size) / 2 + v.X - b.X, y = i.Y - 2 + v.Y - b.Y;
                             if (x + snap.SpacingX < 0 || y + snap.SpacingY < 0 || x > b.Width || y > b.Height) continue;
-                            if (sb.Length > 1) sb.Append(',');
-                            sb.Append("{\"x\":").Append(x).Append(",\"y\":").Append(y).Append(",\"w\":").Append(snap.SpacingX)
-                              .Append(",\"h\":").Append(snap.SpacingY).Append(",\"folder\":").Append(i.Folder ? "true" : "false").Append('}');
+                            now.Add(new Cell { X = x, Y = y, W = snap.SpacingX, H = snap.SpacingY, Folder = i.Folder });
                         }
                     }
-                    string now = sb.Append(']').ToString();
-                    if (now != last)
+                    if (last == null || !now.SequenceEqual(last))
                     {
                         last = now;
                         Post(() =>
                         {
-                            iconsJson = now;
-                            string msg = "{\"type\":\"icons\",\"icons\":" + now + "}";
-                            if (wallpaper != null) wallpaper.Send(msg);
-                            if (settingsForm != null) settingsForm.Send(msg);
+                            icons = now;
+                            if (wallpaper != null) wallpaper.SetIcons(now);
+                            if (settingsForm != null) settingsForm.SendIcons(now);
                         });
                     }
                     failures = 0;
-                    Thread.Sleep(200);
+                    Thread.Sleep(250);
                 }
                 catch (Exception e)
                 {
@@ -377,14 +406,16 @@ namespace Icebound
     {
         const string Origin = "https://icebound.example/";
         protected readonly App App;
-        readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(238, 244, 248) };
+        WebView2 view; // created only when a page is shown
 
-        public WebForm(App app) { App = app; BackColor = Color.FromArgb(238, 244, 248); Controls.Add(view); }
+        public WebForm(App app) { App = app; BackColor = Color.FromArgb(238, 244, 248); }
 
         public async void Load_(string page)
         {
             try
             {
+                view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
+                Controls.Add(view);
                 await view.EnsureCoreWebView2Async(await App.Environment_());
                 var core = view.CoreWebView2;
                 var s = core.Settings;
@@ -411,10 +442,15 @@ namespace Icebound
 
         public bool Send(string message)
         {
-            if (IsDisposed || view.CoreWebView2 == null) return false;
+            if (IsDisposed || view == null || view.CoreWebView2 == null) return false;
             try { view.CoreWebView2.PostWebMessageAsJson(message); return true; }
             catch (InvalidOperationException) { return false; } // the page is gone, for example after Explorer restarted
             catch (COMException) { return false; }
+        }
+
+        public void SendIcons(List<Cell> icons)
+        {
+            Send("{\"type\":\"icons\",\"icons\":[" + string.Join(",", icons.Select(i => "{\"x\":" + i.X + ",\"y\":" + i.Y + ",\"w\":" + i.W + ",\"h\":" + i.H + ",\"folder\":" + (i.Folder ? "true" : "false") + "}")) + "]}");
         }
     }
 
@@ -435,7 +471,39 @@ namespace Icebound
     /// <summary>The window that sits between the Windows wallpaper and the desktop icons.</summary>
     sealed class WallpaperForm : WebForm
     {
-        public int Frames;
+        public Renderer Renderer { get; private set; }
+        public int BrowserFrames;
+        public int Frames { get { return Renderer != null ? Renderer.Frames : BrowserFrames; } }
+
+        public void Draw(Action<Exception> failed)
+        {
+            Renderer = new Renderer(Handle, Width, Height, failed);
+            Renderer.Start();
+        }
+
+        // Each of these goes to the direct drawing, or to the page when the browser is used.
+        public void SetSettings(Dictionary<string, object> s)
+        {
+            if (Renderer != null) Renderer.SetSettings(s);
+            else Send("{\"type\":\"settings\",\"settings\":" + new JavaScriptSerializer().Serialize(s) + "}");
+        }
+        public void SetIcons(List<Cell> icons) { if (Renderer != null) Renderer.SetIcons(icons); else SendIcons(icons); }
+        public void SetCursor(int x, int y, bool on)
+        {
+            if (Renderer != null) Renderer.SetCursor(x, y, on);
+            else Send("{\"type\":\"cursor\",\"x\":" + x + ",\"y\":" + y + ",\"on\":" + (on ? "true" : "false") + "}");
+        }
+        public bool SetPaused(bool p)
+        {
+            if (Renderer != null) { Renderer.SetPaused(p); return true; }
+            return Send("{\"type\":\"pause\",\"value\":" + (p ? "true" : "false") + "}");
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && Renderer != null) Renderer.Dispose(); // stop drawing before the window goes
+            base.Dispose(disposing);
+        }
+        protected override void OnPaintBackground(PaintEventArgs e) { if (Renderer == null) base.OnPaintBackground(e); }
 
         public WallpaperForm(App app) : base(app)
         {

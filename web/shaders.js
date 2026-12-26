@@ -1,3 +1,4 @@
+// The settings preview's drawing code. host\shaders.hlsl holds the same code for the wallpaper: change both together.
 // All positions ("p") are in screen pixels with y pointing down, whatever the render scale is.
 const HEAD = `#version 300 es
 precision highp float;
@@ -5,6 +6,8 @@ precision highp sampler2D;
 uniform vec2 uView;
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+// Speeds are rounded to 1/256 so that time and drift can start over without a visible jump.
+float step256(float x){return floor(x*256.+.5)/256.;}
 vec2 U(vec2 p){return vec2(p.x/uView.x,1.-p.y/uView.y);}
 `;
 
@@ -146,7 +149,7 @@ void main(){vec2 p=P;vec4 b=texture(uBake,U(p));vec4 f=texture(uField,U(p));
 // Northern lights, drawn small and stretched (they are soft anyway).
 export const AURORA_FS = FRAG + `
 uniform float uTime;
-void main(){vec2 q=P/uView.y;float t=uTime*.05;
+void main(){vec2 q=P/uView.y;float t=uTime*(13./256.);
  float a=sin(q.x*2.3+t*2.+sin(q.x*1.1-t)*1.6)*.12+.24;
  float cur=exp(-pow((q.y-a)*4.2,2.))*(.6+.4*sin(q.x*9.+t*6.+sin(q.x*4.)));
  float cur2=exp(-pow((q.y-a-.2-.06*sin(q.x*3.-t*3.))*5.,2.))*(.5+.5*sin(q.x*6.-t*4.));
@@ -165,7 +168,7 @@ void main(){o=vec4(texture(uScene,vUv).rgb+texture(uAurora,vUv).rgb*uAmount*.42,
 // A band of light that slides over the ice. Added on top, only in areas that hold ice.
 export const SHINE_FS = FRAG + `
 uniform sampler2D uScene; uniform float uTime;
-void main(){vec2 p=P;float band=sin((p.x*.8+p.y)/430.-uTime*.32);
+void main(){vec2 p=P;float band=sin((p.x*.8+p.y)/430.-uTime*(82./256.));
  o=vec4(vec3(texture(uScene,vUv).a*smoothstep(.90,1.,band)*.13),0.);}`;
 
 // Twinkling sparkles, one small star each. Stars that are dark right now are not drawn at all.
@@ -173,7 +176,7 @@ export const SPARK_VS = HEAD + `
 uniform sampler2D uScene; uniform float uTime,uScale,uGlint; out float vA;
 void main(){float id=float(gl_VertexID);
  vec2 r=h22(vec2(id,5.3));float k=h21(vec2(id,17.9));vec2 p=h22(vec2(id,41.7))*uView;
- float tw=pow(max(sin(uTime*(.5+r.x)+k*400.),0.),14.);
+ float tw=pow(max(sin(uTime*step256(.5+r.x)+k*400.),0.),14.);
  vA=tw*uGlint*(.35+.65*textureLod(uScene,U(p),0.).a);
  gl_PointSize=20.*uScale;
  gl_Position=vA<.01?vec4(2.,2.,0.,1.):vec4(U(p)*2.-1.,0.,1.);}`;
@@ -194,14 +197,14 @@ void main(){float id=float(gl_VertexID);
  float z=b.x*b.x*b.x;                       // most flakes are far away and small
  float near=mix(.35,1.,z);
  vec2 span=uView+160.;
- vec2 p=a*span+uDrift*near*vec2(1.+.3*(b.y-.5),1.)+vec2(sin(uTime*(.4+b.y)+id)*22.*near,0.);
+ vec2 p=a*span+uDrift*vec2(step256(near*(1.+.3*(b.y-.5))),step256(near))+vec2(sin(uTime*step256(.4+b.y)+id)*22.*near,0.);
  p=mod(p,span)-80.;
  vec2 away=p-uCur.xy;float dist=length(away);
  p+=away/max(dist,1.)*uCur.z*70.*exp(-dist*dist/16000.);
  float size=mix(4.,30.,z)*mix(.45,1.7,uSize)*(.8+.4*b.y);
  vCrystal=uKind<.5?step(17.,size)*step(.35,a.x*7.-floor(a.x*7.)):(uKind<1.5?0.:step(9.,size));
  if(vCrystal>.5)size*=1.25;
- vPx=size;vRot=id+uTime*(b.y-.5)*1.1;vAlpha=mix(.62,.95,near);
+ vPx=size;vRot=id+uTime*step256((b.y-.5)*1.1);vAlpha=mix(.62,.95,near);
  gl_PointSize=size*uScale+2.;
  vec2 ndc=U(p)*2.-1.;gl_Position=vec4(ndc,0.,1.);}`;
 

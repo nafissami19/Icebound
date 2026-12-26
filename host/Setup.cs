@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Icebound Setup")]
 [assembly: AssemblyProduct("Icebound")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 // One file that installs and uninstalls Icebound for the current user. No administrator rights needed.
 //   IceboundSetup.exe                              the installer window
@@ -86,7 +86,7 @@ namespace IceboundSetup
         public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
         public static bool RunningFromInstallFolder { get { return Self.StartsWith(Target + "\\", StringComparison.OrdinalIgnoreCase); } }
 
-        /// <summary>Icebound draws with Microsoft Edge WebView2, which comes with Windows 11 and most Windows 10 PCs.</summary>
+        /// <summary>The settings window uses Microsoft Edge WebView2, which comes with Windows 11 and most Windows 10 PCs.</summary>
         public static bool HasWebView2
         {
             get
@@ -338,7 +338,7 @@ namespace IceboundSetup
             else if (!Setup.HasWebView2)
             {
                 title.Text = "One more thing is needed";
-                text.Text = "Icebound is installed, but this PC is missing Microsoft's free WebView2 Runtime. Get it from Microsoft, then open Icebound from the Start menu.";
+                text.Text = "Icebound is installed, but its settings window needs Microsoft's free WebView2 Runtime, which is missing on this PC. Get it from Microsoft, then open Icebound.";
                 go.Text = "Get WebView2"; close.Text = "Close";
             }
             else

@@ -17,6 +17,7 @@ A live snow wallpaper for Windows. Ice freezes under your desktop icons, follows
 - **Your own text.** Carved in the snow, made of ice, or plain. Any installed font, with an optional clock, date and countdown.
 - **Looks.** White, Glacier, Dusk, Night with northern lights, or Auto, which follows the time of day.
 - **Mouse trail.** Your mouse draws in the snow, and the snow slowly fills it in.
+- **Light on RAM.** The wallpaper is one small process that uses under 10 MB of RAM on the PC it was made on. A browser view opens only while the settings window is open.
 - **Rests when it can.** It stops drawing when windows cover the desktop or the PC is locked.
 
 ![The settings window](docs/settings.png)
@@ -31,7 +32,7 @@ The app is not code-signed, so Windows may say "Windows protected your PC". Choo
 
 To remove it, open Windows Settings > Apps > Installed apps > Icebound > Uninstall. Your Windows wallpaper is never changed and comes back when Icebound closes.
 
-**Needs:** 64-bit Windows and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already includes.
+**Needs:** 64-bit Windows and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already includes. WebView2 is used only for the settings window.
 
 ## Privacy
 
@@ -48,17 +49,20 @@ dist\IceboundSetup.exe
 
 | File | What it does |
 | --- | --- |
-| `web\defaults.js` | Every setting and its starting value |
-| `web\shaders.js` | How the snow, ice and flakes look |
-| `web\engine.js` | Looks, freezing, melting, text, mouse trail |
+| `host\shaders.hlsl` | How the snow, ice and flakes look on the desktop |
+| `host\Renderer.cs` | Settings, looks, freezing, melting, text, mouse trail |
+| `host\Gpu.cs` | The small part of Direct3D 11 that the wallpaper uses |
 | `web\settings.*` | The settings window |
+| `web\defaults.js`, `engine.js`, `shaders.js` | The preview in the settings window |
 | `host\Program.cs`, `Native.cs`, `DesktopIcons.cs` | The Windows part: icon positions, tray icon, placing the window behind the icons |
 | `host\Setup.cs` | The installer and uninstaller |
 | `lib\` | Microsoft's WebView2 files, under [their own license](lib/WebView2-LICENSE.txt) |
 
+The preview has its own copy of the drawing code, so change `shaders.hlsl` and `shaders.js` together, and `Renderer.cs` and `engine.js` together. If Direct3D does not work on a PC, the app uses the preview's code for the wallpaper too. `Icebound.exe --browser` forces that.
+
 **New release:** raise the version in `host\Program.cs` and `host\Setup.cs`, update `docs\release-notes.md`, then push a tag such as `v1.2.0`. GitHub builds the installer and publishes it.
 
-**Tests** are in `tools\`. `node tools\shots.mjs` saves a picture of every look to `build\shots`. `apptest.mjs` and `setuptest.ps1` drive the real app and installer, and they change or delete your saved settings, so back those up first. `usage.ps1` shows how much RAM, processor and graphics Icebound is using.
+**Tests** are in `tools\`. `node tools\shots.mjs` saves a picture of every look in the preview to `build\shots`. `apptest.mjs` and `setuptest.ps1` drive the real app and installer, and they change or delete your saved settings, so back those up first. `usage.ps1` shows how much RAM, processor and graphics Icebound is using.
 
 ## Limits
 
