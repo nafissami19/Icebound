@@ -1,0 +1,32 @@
+# Pushing a tag such as v1.2.0 builds the installer and publishes it as the latest release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the app and installer
+        shell: powershell
+        run: .\build.ps1
+      - name: Check that the version matches the tag
+        shell: powershell
+        run: |
+          foreach ($f in 'dist\Icebound\Icebound.exe', 'dist\IceboundSetup.exe') {
+            $v = (Get-Item $f).VersionInfo.FileVersion
+            if ("v$v" -ne "$env:GITHUB_REF_NAME.0") { throw "$f is version $v but the tag is $env:GITHUB_REF_NAME" }
+          }
+      - name: Publish the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hash = (Get-FileHash dist\IceboundSetup.exe).Hash.ToLower()
+          $notes = (Get-Content docs\release-notes.md -Raw) + "`n`nSHA-256 of IceboundSetup.exe: ``$hash``"
+          Set-Content notes.md $notes -Encoding UTF8
+          gh release create $env:GITHUB_REF_NAME dist\IceboundSetup.exe --title "Icebound $env:GITHUB_REF_NAME" --notes-file notes.md --latest
+          if ($LASTEXITCODE) { throw 'Release failed' }

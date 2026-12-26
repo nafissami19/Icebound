@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Icebound wallpaper</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #eef4f8; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #err { position: fixed; inset: auto 24px 24px auto; font: 14px "Segoe UI", sans-serif; color: #2a4a60; }
+  .demo { position: fixed; width: 76px; height: 98px; cursor: grab; user-select: none; touch-action: none; }
+  .demo::before { content: ""; position: absolute; left: 14px; top: 8px; width: 48px; height: 36px; border-radius: 4px; background: linear-gradient(#ffd977, #f5b93f); box-shadow: 0 -5px 0 -1px #e0a02e; }
+  .demo span { position: absolute; inset: 54px 0 auto; text-align: center; font: 12px "Segoe UI", sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+</style>
+<canvas id="c"></canvas><div id="err"></div>
+<script type="module">
+  import { Engine } from './engine.js';
+  const host = window.chrome && chrome.webview;
+  const canvas = document.getElementById('c');
+  const px = () => [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)];
+  let engine, last = {};
+  function start() {
+    const [width, height] = px();
+    engine = new Engine(canvas, { width, height });
+    if (last.settings) engine.setSettings(last.settings);
+    if (last.icons) engine.setIcons(last.icons);
+    window.engine = engine;
+  }
+  function fail(e) {
+    document.getElementById('err').textContent = 'Icebound could not start: ' + e.message;
+    if (host) host.postMessage({ type: 'error', message: String(e.message).slice(0, 2000) });
+  }
+  try { start(); } catch (e) { fail(e); }
+
+  // If the graphics driver restarts, begin again from a clean page.
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 1500); });
+  addEventListener('resize', () => { const [w, h] = px(); if (engine && w && h && (w !== engine.w || h !== engine.h)) engine.resize(w, h, 1); });
+
+  if (host) {
+    host.addEventListener('message', ({ data: m }) => {
+      if (m.type === 'settings') last.settings = m.settings;
+      if (m.type === 'icons') last.icons = m.icons;
+      if (!engine) return;
+      if (m.type === 'settings') engine.setSettings(m.settings);
+      else if (m.type === 'icons') engine.setIcons(m.icons);
+      else if (m.type === 'cursor') engine.setCursor(m.x, m.y, m.on);
+      else if (m.type === 'pause') engine.setPaused(m.value);
+    });
+    host.postMessage({ type: 'ready' });
+    setInterval(() => host.postMessage({ type: 'stats', frames: engine ? engine.frames || 0 : -1 }), 5000);
+  } else if (engine) {
+    // Opened in a normal browser: show a few folders you can drag around.
+    const q = new URLSearchParams(location.search);
+    const icons = [[14, 0], [14, 98], [14, 196], [14, 392], [700, 300], [776, 300], [1150, 640]]
+      .map(([x, y], n) => ({ x, y, w: 76, h: 98, folder: n % 2 === 0 }));
+    engine.setSettings(q.get('s') ? JSON.parse(q.get('s')) : {});
+    engine.setIcons(icons.map((i) => ({ ...i })));
+    window.demoIcons = icons;
+    icons.forEach((i, n) => {
+      const el = document.createElement('div'); el.className = 'demo'; el.innerHTML = `<span>Folder ${n + 1}</span>`;
+      const place = () => { el.style.left = i.x + 'px'; el.style.top = i.y + 'px'; }; place(); i.place = place;
+      el.onpointerdown = (e) => {
+        el.setPointerCapture(e.pointerId); const ox = e.clientX - i.x, oy = e.clientY - i.y;
+        el.onpointermove = (v) => { el.style.left = v.clientX - ox + 'px'; el.style.top = v.clientY - oy + 'px'; };
+        el.onpointerup = (v) => { el.onpointermove = el.onpointerup = null; i.x = v.clientX - ox; i.y = v.clientY - oy; engine.setIcons(icons.map(({ x, y, w, h, folder }) => ({ x, y, w, h, folder }))); };
+      };
+      document.body.append(el);
+    });
+    addEventListener('pointermove', (e) => engine.setCursor(e.clientX * devicePixelRatio, e.clientY * devicePixelRatio, true));
+  }
+</script>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Icebound settings</title>
+<link rel="stylesheet" href="settings.css">
+<main>
+  <div class="left">
+    <div id="preview">
+      <canvas id="c"></canvas>
+      <div id="icons" aria-hidden="true"></div>
+      <div id="handle" title="Drag to move your text"></div>
+    </div>
+    <p class="hint" id="hint">Drag the text in the picture to move it. Changes show on your desktop straight away.</p>
+
+    <section>
+      <h2>Text</h2>
+      <label class="switch"><span>Show text</span><input type="checkbox" data-k="textOn"></label>
+      <div data-needs="textOn">
+        <label class="field"><span>Your text</span><input type="text" data-k="text" maxlength="60" placeholder="Type anything"></label>
+        <label class="field"><span>Small line below</span><input type="text" data-k="subText" maxlength="90" placeholder="Optional"></label>
+        <div class="field"><span>Style</span><div class="seg" data-k="textStyle" data-o="carved:Carved in snow,ice:Made of ice,plain:Plain"></div></div>
+        <label class="field"><span>Font</span><select data-k="font"></select></label>
+        <label class="range"><span>Size</span><input type="range" data-k="textSize" min="40" max="420" step="2"><output></output></label>
+        <label class="switch"><span>Bold</span><input type="checkbox" data-k="bold"></label>
+        <label class="switch"><span>Show the time</span><input type="checkbox" data-k="clock"></label>
+        <label class="switch" data-needs="clock"><span>24-hour time</span><input type="checkbox" data-k="hour24"></label>
+        <label class="switch"><span>Show the date</span><input type="checkbox" data-k="date"></label>
+        <label class="switch"><span>Count down to a day</span><input type="checkbox" data-k="countdown"></label>
+        <div data-needs="countdown">
+          <label class="field"><span>Day</span><input type="date" data-k="countdownDate"></label>
+          <label class="field"><span>Called</span><input type="text" data-k="countdownName" maxlength="40" placeholder="New Year"></label>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="right">
+    <section>
+      <h2>Quick looks</h2>
+      <div class="presets" id="presets"></div>
+      <p class="hint">Your text stays as it is. To go back, use "Undo last change" at the bottom.</p>
+    </section>
+
+    <section>
+      <h2>Look</h2>
+      <div class="themes" id="themes"></div>
+      <label class="switch"><span>Choose my own ice colour</span><input type="checkbox" data-k="customIce"></label>
+      <label class="field" data-needs="customIce"><span>Ice colour</span><input type="color" data-k="iceColor"></label>
+    </section>
+
+    <section>
+      <h2>Ice</h2>
+      <div class="field"><span>Ice under</span><div class="seg" data-k="iceFor" data-o="all:Every icon,folders:Folders only"></div></div>
+      <label class="range"><span>Size around icons</span><input type="range" data-k="icePad" min="0" max="40" step="1"><output></output></label>
+      <label class="range"><span>Rough edges</span><input type="range" data-k="roughness" min="0" max="1" step=".01"><output></output></label>
+      <label class="range"><span>Cracks</span><input type="range" data-k="cracks" min="0" max="1" step=".01"><output></output></label>
+      <label class="range"><span>Frost</span><input type="range" data-k="frost" min="0" max="1" step=".01"><output></output></label>
+      <label class="range"><span>Time to freeze</span><input type="range" data-k="growSeconds" min=".3" max="10" step=".1" data-u=" s"><output></output></label>
+      <label class="range"><span>Time to melt</span><input type="range" data-k="meltSeconds" min=".3" max="20" step=".1" data-u=" s"><output></output></label>
+    </section>
+
+    <section>
+      <h2>Snowfall</h2>
+      <label class="switch"><span>Falling snow</span><input type="checkbox" data-k="snow"></label>
+      <div data-needs="snow">
+        <label class="range"><span>Amount</span><input type="range" data-k="snowAmount" min="0" max="1" step=".01"><output></output></label>
+        <label class="range"><span>Flake size</span><input type="range" data-k="snowSize" min="0" max="1" step=".01"><output></output></label>
+        <label class="range"><span>Speed</span><input type="range" data-k="snowSpeed" min="0" max="1" step=".01"><output></output></label>
+        <label class="range"><span>Wind</span><input type="range" data-k="wind" min="-1" max="1" step=".02"><output></output></label>
+        <div class="field"><span>Flakes</span><div class="seg" data-k="flakes" data-o="mixed:Mixed,soft:Soft dots,crystal:Crystals"></div></div>
+        <label class="switch"><span>Blizzard</span><input type="checkbox" data-k="blizzard"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Mouse</h2>
+      <label class="switch"><span>Leave a trail in the snow</span><input type="checkbox" data-k="trail"></label>
+      <div data-needs="trail">
+        <label class="range"><span>Trail width</span><input type="range" data-k="trailSize" min="8" max="70" step="1"><output></output></label>
+        <label class="range"><span>Fills in after</span><input type="range" data-k="trailSeconds" min="3" max="60" step="1" data-u=" s"><output></output></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>App</h2>
+      <label class="switch"><span>Start with Windows</span><input type="checkbox" id="startup"></label>
+      <label class="switch"><span>Rest when windows cover the desktop</span><input type="checkbox" data-k="pauseCovered"></label>
+      <div class="field"><span>Smoothness</span><div class="seg" data-k="fps" data-o="30:Power saving,60:Smooth"></div></div>
+      <div class="field"><span>Detail</span><div class="seg" data-k="detail" data-o="0.5:Low,0.75:Medium,1:Full"></div></div>
+      <button id="reset" type="button">Reset all settings</button>
+    </section>
+  </div>
+</main>
+<script type="module" src="settings.js"></script>
+</html>
