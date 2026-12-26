@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Icebound")]
 [assembly: System.Reflection.AssemblyProduct("Icebound")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
 
 namespace Icebound
 {
@@ -321,9 +321,11 @@ namespace Icebound
         {
             var desktop = new DesktopIcons();
             List<Cell> last = null;
-            int failures = 0;
+            int failures = 0, rounds = 0;
             while (!closing)
             {
+                // Left alone, .NET lets tens of megabytes of leftovers pile up first. This takes about a millisecond.
+                if (++rounds % 80 == 0) GC.Collect();
                 try
                 {
                     var now = new List<Cell>();

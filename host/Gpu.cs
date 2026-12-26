@@ -240,7 +240,8 @@ namespace Icebound
             setViews(context, 0, 8, bound); setVsViews(context, 0, 8, bound);
         }
 
-        public void Clip(int left, int top, int right, int bottom) { setScissors(context, 1, new[] { left, top, right, bottom }); }
+        readonly int[] area = new int[4];
+        public void Clip(int left, int top, int right, int bottom) { area[0] = left; area[1] = top; area[2] = right; area[3] = bottom; setScissors(context, 1, area); }
         public void Draw(int vertices) { draw(context, (uint)vertices, 0); }
 
         /// <summary>Shows the frame on every nth screen refresh. False when nobody can see it.</summary>

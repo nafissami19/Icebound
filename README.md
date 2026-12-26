@@ -17,7 +17,7 @@ A live snow wallpaper for Windows. Ice freezes under your desktop icons, follows
 - **Your own text.** Carved in the snow, made of ice, or plain. Any installed font, with an optional clock, date and countdown.
 - **Looks.** White, Glacier, Dusk, Night with northern lights, or Auto, which follows the time of day.
 - **Mouse trail.** Your mouse draws in the snow, and the snow slowly fills it in.
-- **Light on RAM.** The wallpaper is one small process that uses under 10 MB of RAM on the PC it was made on. A browser view opens only while the settings window is open.
+- **Light on RAM.** The wallpaper is one small process that settles at about 6 MB of RAM on the PC it was made on. A browser view opens only while the settings window is open.
 - **Rests when it can.** It stops drawing when windows cover the desktop or the PC is locked.
 
 ![The settings window](docs/settings.png)

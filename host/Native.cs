@@ -60,7 +60,8 @@ namespace Icebound
         const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
         const uint NOSIZE = 1, NOMOVE = 2, NOACTIVATE = 0x10;
 
-        static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+        [ThreadStatic] static StringBuilder name; // reused, because this runs for every window twice a second
+        static string Class(IntPtr h) { name = name ?? new StringBuilder(64); name.Length = 0; GetClassName(h, name, 64); return name.ToString(); }
         public static int DesktopDpi() { return (int)GetDpiForSystem(); }
 
         static IntPtr IconLayer(out IntPtr owner)

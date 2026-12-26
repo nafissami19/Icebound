@@ -1,4 +1,4 @@
-**Much lighter:** the wallpaper now uses under 10 MB of RAM instead of about 90 MB, in one process instead of seven. It draws directly with Direct3D, and the browser part runs only while the settings window is open. The look is the same.
+**Much lighter:** the wallpaper now uses about 6 MB of RAM once it has settled, instead of about 90 MB, in one process instead of seven. It draws directly with Direct3D, and the browser part runs only while the settings window is open. The look is the same.
 
 **Also fixed**
 - The snow no longer turns jerky after the PC has been on for days.

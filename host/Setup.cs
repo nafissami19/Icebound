@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Icebound Setup")]
 [assembly: AssemblyProduct("Icebound")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 
 // One file that installs and uninstalls Icebound for the current user. No administrator rights needed.
 //   IceboundSetup.exe                              the installer window
